@@ -1,21 +1,30 @@
+
 name: Build MAME Game & Watch WASM
+
 on:
   workflow_dispatch:
+
 permissions:
   contents: read
+
 jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 350
+
     steps:
       - name: Install build dependencies
-        run: sudo apt-get update && sudo apt-get install -y build-essential git python3 pkg-config
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential git python3 pkg-config
+
       - name: Get MAME and Emscripten
         run: |
           git clone --depth 1 --branch mame0289 https://github.com/mamedev/mame.git mame
           git clone --depth 1 https://github.com/emscripten-core/emsdk.git emsdk
           ./emsdk/emsdk install 6.0.2
           ./emsdk/emsdk activate 6.0.2
+
       - name: Compile handheld driver
         shell: bash
         run: |
@@ -23,15 +32,45 @@ jobs:
           embuilder build sdl3 sdl3_ttf
           cd mame
           emmake make SUBTARGET=gamewatch SOURCES=src/mame/handheld/hh_sm510.cpp REGENIE=1 -j2
+
+      - name: Locate generated binaries
+        shell: bash
+        run: |
+          echo "=== Generated WebAssembly files ==="
+          find mame -type f -name '*.wasm' -print
+
+          echo "=== Root directory ==="
+          ls -lah mame/
+
+          echo "=== Build directory ==="
+          du -sh mame/build/ || true
+
       - name: Collect web binaries
         shell: bash
         run: |
           mkdir -p output
-          find mame -maxdepth 1 -type f \( -name '*.wasm' -o -name 'mame*.js' -o -name 'mame*.data' -o -name 'mame*.html' \) -exec cp {} output/ \;
-          ls -lh output
+
+          find mame -type f -name '*.wasm' \
+            ! -path '*/3rdparty/*' | while read -r file; do
+
+            dir="$(dirname "$file")"
+
+            cp "$file" output/
+
+            find "$dir" -maxdepth 1 -type f \
+              \( -name '*.js' -o -name '*.html' \
+              -o -name '*.data' -o -name '*.wasm' \) \
+              -exec cp {} output/ \;
+
+          done
+
+          ls -lah output/
+
           test -n "$(find output -name '*.wasm' -print -quit)"
           test -n "$(find output -name '*.js' -print -quit)"
-      - uses: actions/upload-artifact@v4
+
+      - name: Upload emulator
+        uses: actions/upload-artifact@v4
         with:
           name: mame-gamewatch-wasm
           path: output/
