@@ -1,5 +1,5 @@
 
-name: Build MAME Game & Watch WASM
+name: Build MAME Game & Watch WASM v5
 
 on:
   workflow_dispatch:
@@ -25,25 +25,27 @@ jobs:
           ./emsdk/emsdk install 6.0.2
           ./emsdk/emsdk activate 6.0.2
 
-      - name: Compile handheld driver
+      - name: Compile Game Watch with OpenGL compatibility
         shell: bash
         run: |
           source emsdk/emsdk_env.sh
+
           embuilder build sdl3 sdl3_ttf
+
           cd mame
-          emmake make SUBTARGET=gamewatch SOURCES=src/mame/handheld/hh_sm510.cpp REGENIE=1 -j2
+
+          emmake make \
+            SUBTARGET=gamewatch \
+            SOURCES=src/mame/handheld/hh_sm510.cpp \
+            REGENIE=1 \
+            LDOPTS="-sLEGACY_GL_EMULATION=1 -sGROWABLE_ARRAYBUFFERS=0 -sASSERTIONS=1" \
+            -j2
 
       - name: Locate generated binaries
         shell: bash
         run: |
-          echo "=== Generated WebAssembly files ==="
           find mame -type f -name '*.wasm' -print
-
-          echo "=== Root directory ==="
           ls -lah mame/
-
-          echo "=== Build directory ==="
-          du -sh mame/build/ || true
 
       - name: Collect web binaries
         shell: bash
@@ -72,6 +74,6 @@ jobs:
       - name: Upload emulator
         uses: actions/upload-artifact@v4
         with:
-          name: mame-gamewatch-wasm
+          name: mame-gamewatch-wasm-v5
           path: output/
           if-no-files-found: error
